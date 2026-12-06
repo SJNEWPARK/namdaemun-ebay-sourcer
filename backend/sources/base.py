@@ -33,3 +33,29 @@ async def wait_for_login(page, login_url_part: str, timeout_sec: int = 300) -> b
         if login_url_part not in page.url:
             return True
     return False
+
+
+async def check_login(url: str, login_part: str = "login") -> bool:
+    """저장된 세션으로 로그인 상태인지 확인한다 (창 안 띄움)."""
+    from playwright.async_api import async_playwright
+    async with async_playwright() as pw:
+        context, page = await open_page(pw, headless=True)
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            await page.wait_for_timeout(1500)
+            return login_part not in page.url
+        except Exception:
+            return False
+        finally:
+            await context.close()
+
+
+async def do_login(login_url: str, login_part: str = "login") -> bool:
+    """로그인 창을 띄우고 사용자가 로그인할 때까지 기다린다. 세션은 자동 저장."""
+    from playwright.async_api import async_playwright
+    async with async_playwright() as pw:
+        context, page = await open_page(pw, headless=False)
+        await page.goto(login_url, wait_until="domcontentloaded")
+        ok = await wait_for_login(page, login_part, timeout_sec=600)
+        await context.close()
+        return ok

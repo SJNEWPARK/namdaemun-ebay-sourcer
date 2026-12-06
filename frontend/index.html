@@ -31,6 +31,8 @@
   <button onclick="search()">검색 (사업자 회원)</button>
   <button onclick="trend()">게스트 트렌드 수집</button>
   <button onclick="listSelected()">선택 상품 eBay 등록</button>
+  <button onclick="login()">사업자 로그인</button>
+  <span id="session"></span>
 </div>
 <div id="status">사업자가 없으면 게스트 트렌드 수집부터 하세요. 가격은 카드에서 직접 입력하면 마진을 계산합니다.</div>
 <div id="keywords"></div>
@@ -69,6 +71,16 @@ function render() {
              title="영문 Title (SEO 키워드로 수정하세요)">
       <div><a href="${p.detail_url}" target="_blank">도매처 상품 보기</a></div>
     </div>`).join('');
+}
+
+async function login() {
+  const source = document.getElementById('source').value;
+  document.getElementById('status').textContent = '로그인 창이 열립니다. 사업자 계정으로 로그인하세요 (최초 1회만).';
+  const res = await fetch(`/api/login/${source}`, {method: 'POST'});
+  const data = await res.json();
+  document.getElementById('session').textContent = data.logged_in ? '✅ 로그인됨' : '❌ 로그인 안 됨';
+  document.getElementById('status').textContent = data.logged_in
+    ? '로그인 완료. 이제 검색하면 도매 가격까지 가져옵니다.' : '로그인이 완료되지 않았습니다.';
 }
 
 async function trend() {

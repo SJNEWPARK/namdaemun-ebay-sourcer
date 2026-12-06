@@ -15,7 +15,7 @@ from urllib.parse import quote
 from playwright.async_api import async_playwright
 
 from ..models import Product
-from .base import open_page, wait_for_login
+from .base import check_login, do_login, open_page, wait_for_login
 
 BASE = "https://www.heydome.co.kr"
 LOGIN_URL = f"{BASE}/member/login.php"
@@ -110,3 +110,12 @@ async def search(keyword: str, limit: int = 60) -> list[Product]:
                 ))
         await context.close()
         return products
+
+
+async def login() -> bool:
+    """사업자등록 후 최초 1회: 로그인 창을 띄워 세션을 저장한다."""
+    return await do_login(LOGIN_URL)
+
+
+async def logged_in() -> bool:
+    return await check_login(BASE + '/')

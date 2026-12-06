@@ -20,6 +20,24 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 app = FastAPI(title="남대문 액세서리 소싱 → eBay")
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "index.html"
 SOURCES = {"heydome": heydome.search, "ndmarket": ndmarket.search}
+MODULES = {"heydome": heydome, "ndmarket": ndmarket}
+
+
+@app.get("/api/session/{source}")
+async def session(source: str):
+    """사업자 회원 로그인 상태 확인."""
+    if source not in MODULES:
+        raise HTTPException(400, "source는 heydome 또는 ndmarket")
+    return {"source": source, "logged_in": await MODULES[source].logged_in()}
+
+
+@app.post("/api/login/{source}")
+async def login(source: str):
+    """로그인 창을 띄운다. 사업자등록 후 최초 1회만 하면 세션이 저장된다."""
+    if source not in MODULES:
+        raise HTTPException(400, "source는 heydome 또는 ndmarket")
+    ok = await MODULES[source].login()
+    return {"source": source, "logged_in": ok}
 
 
 @app.get("/")
