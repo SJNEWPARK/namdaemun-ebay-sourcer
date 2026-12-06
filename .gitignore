@@ -1,0 +1,5 @@
+__pycache__/
+.env
+.ebay_token.json
+browser_profile/
+*.zip

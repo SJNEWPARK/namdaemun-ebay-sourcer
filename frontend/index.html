@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>남대문 액세서리 소싱 → eBay</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; background: #f6f6f8; }
+  h1 { font-size: 20px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  input, select, button { font-size: 15px; padding: 8px 12px; }
+  button { cursor: pointer; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  .card img { width: 100%; height: 200px; object-fit: cover; border-radius: 6px; background: #eee; }
+  .grade-좋음 { color: #0a7d2c; font-weight: bold; }
+  .grade-보통 { color: #b8860b; font-weight: bold; }
+  .grade-비추천 { color: #c0392b; font-weight: bold; }
+  .warn { color: #c0392b; font-size: 12px; }
+  .title-en { width: 100%; box-sizing: border-box; margin-top: 6px; font-size: 13px; }
+  #status { margin: 10px 0; color: #555; }
+</style>
+</head>
+<body>
+<h1>💍 남대문 액세서리 소싱 → eBay 무재고 등록</h1>
+<div class="bar">
+  <select id="source">
+    <option value="heydome">헤이도매</option>
+    <option value="ndmarket">남도마켓</option>
+  </select>
+  <input id="keyword" placeholder="검색어 (예: 써지컬 귀걸이)" size="30">
+  <button onclick="search()">검색 (사업자 회원)</button>
+  <button onclick="trend()">게스트 트렌드 수집</button>
+  <button onclick="listSelected()">선택 상품 eBay 등록</button>
+</div>
+<div id="status">사업자가 없으면 게스트 트렌드 수집부터 하세요. 가격은 카드에서 직접 입력하면 마진을 계산합니다.</div>
+<div id="keywords"></div>
+<div id="grid"></div>
+
+<script>
+let products = [];
+
+async function search() {
+  const source = document.getElementById('source').value;
+  const keyword = document.getElementById('keyword').value.trim();
+  if (!keyword) return alert('검색어를 입력하세요.');
+  const status = document.getElementById('status');
+  status.textContent = '검색 중... (로그인 창이 열리면 로그인해 주세요)';
+  const res = await fetch(`/api/search?source=${source}&keyword=${encodeURIComponent(keyword)}`);
+  const data = await res.json();
+  if (!res.ok) { status.textContent = '오류: ' + (data.detail || res.status); return; }
+  products = data.products;
+  status.textContent = `${data.count}개 찾음 (예상 순이익 순)`;
+  render();
+}
+
+function render() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = products.map((p, i) => `
+    <div class="card">
+      <img src="${p.image_url}" onerror="this.style.display='none'">
+      <div><label><input type="checkbox" id="sel-${i}"> 선택</label>
+        <span id="grade-${i}" class="${p.margin ? 'grade-' + p.margin.grade : ''}">${p.margin ? p.margin.grade : ''}</span></div>
+      <div>${p.title_ko}</div>
+      <div>도매가 <input type="number" id="price-${i}" value="${p.wholesale_krw || ''}"
+             placeholder="가격 입력" style="width:90px" onchange="calcMargin(${i})">원</div>
+      <div id="margin-${i}">${p.margin ? `판매가 $${p.margin.price_usd} · 예상 순이익 ${p.margin.profit_krw.toLocaleString()}원 (마진 ${p.margin.margin_pct}%)` : '가격을 입력하면 마진을 계산합니다'}</div>
+      <div id="warn-${i}">${p.margin ? p.margin.warnings.map(w => `<div class="warn">⚠ ${w}</div>`).join('') : ''}</div>
+      <input class="title-en" id="title-${i}" value="${p.title_en.replace(/"/g, '&quot;')}"
+             title="영문 Title (SEO 키워드로 수정하세요)">
+      <div><a href="${p.detail_url}" target="_blank">도매처 상품 보기</a></div>
+    </div>`).join('');
+}
+
+async function trend() {
+  const status = document.getElementById('status');
+  status.textContent = '게스트 트렌드 수집 중...';
+  const res = await fetch('/api/trend');
+  const data = await res.json();
+  products = data.products;
+  status.textContent = `신상 ${data.count}개 수집 (가격은 사업자 회원 전용)`;
+  document.getElementById('keywords').innerHTML =
+    '<b>트렌드 키워드:</b> ' + data.keywords.map(k => `${k.keyword}(${k.count})`).join(' · ');
+  render();
+}
+
+async function calcMargin(i) {
+  const price = Number(document.getElementById(`price-${i}`).value);
+  if (!price) return;
+  const res = await fetch('/api/margin', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({wholesale_krw: price, title_ko: products[i].title_ko}),
+  });
+  const m = await res.json();
+  products[i].wholesale_krw = price;
+  products[i].margin = m;
+  document.getElementById(`margin-${i}`).textContent =
+    `판매가 $${m.price_usd} · 예상 순이익 ${m.profit_krw.toLocaleString()}원 (마진 ${m.margin_pct}%)`;
+  const g = document.getElementById(`grade-${i}`);
+  g.textContent = m.grade; g.className = 'grade-' + m.grade;
+  document.getElementById(`warn-${i}`).innerHTML =
+    m.warnings.map(w => `<div class="warn">⚠ ${w}</div>`).join('');
+}
+
+async function listSelected() {
+  const selected = products
+    .map((p, i) => ({...p, title_en: document.getElementById(`title-${i}`).value,
+                     checked: document.getElementById(`sel-${i}`).checked}))
+    .filter(p => p.checked && p.margin);
+  if (!selected.length) return alert('상품을 선택하세요.');
+  if (!confirm(`${selected.length}개 상품을 eBay에 등록할까요?`)) return;
+  const res = await fetch('/api/list', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({products: selected}),
+  });
+  if (res.headers.get('content-type')?.includes('text/csv')) {
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'ebay_upload.csv'; a.click();
+    alert('eBay 키가 없어 CSV로 내려받았습니다. eBay File Exchange에 업로드하세요.');
+    return;
+  }
+  const data = await res.json();
+  alert(JSON.stringify(data.results, null, 2));
+}
+</script>
+</body>
+</html>
